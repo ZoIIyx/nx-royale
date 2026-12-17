@@ -1,0 +1,165 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#090d16">
+<title>NX ROYALE</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#090d16;color:#f4f7ff;font-family:-apple-system,BlinkMacSystemFont,sans-serif}
+header{padding:25px 20px 18px;background:linear-gradient(135deg,#151f35,#090d16);border-bottom:1px solid #253149}
+.logo{font-size:25px;font-weight:900;letter-spacing:2px}
+.logo span{color:#55d6ff}
+.sub{color:#8593ad;font-size:11px;letter-spacing:2px;margin-top:5px}
+main{padding:15px;max-width:650px;margin:auto}
+.panel{background:#121a29;border:1px solid #26344d;border-radius:16px;padding:16px;margin-bottom:14px}
+.heading{font-size:13px;font-weight:800;letter-spacing:1.3px;color:#a8b8d4;margin-bottom:14px}
+.row{display:flex;gap:10px;align-items:center}
+.stat{flex:1;background:#0b1220;border-radius:12px;padding:13px}
+.stat strong{font-size:26px;display:block}
+.stat small{color:#8494af}
+button,select,input{font:inherit}
+button{border:0;border-radius:10px;padding:12px;background:#20334d;color:white;font-weight:700}
+button.primary{background:#168dca}
+button.danger{background:#522b3a}
+button:active{transform:scale(.97)}
+input,select{background:#0b1220;color:white;border:1px solid #34445f;border-radius:10px;padding:12px;min-width:0}
+input{flex:1;width:100%}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
+.card{background:#1a2940;border:1px solid #344866;border-radius:12px;padding:10px 4px;text-align:center;min-height:76px}
+.card b{display:block;font-size:12px;margin-top:7px}
+.card small{color:#67d6ff}
+.card.selected{border:2px solid #49d7ff;background:#17344b}
+.muted{color:#8494af;font-size:12px}
+.bar{height:9px;background:#26344d;border-radius:10px;overflow:hidden;margin:12px 0}
+.fill{height:100%;width:50%;background:linear-gradient(90deg,#8c54ff,#ff65d5);transition:width .2s}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.actions button{flex:1}
+.item{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #26344d;font-size:13px}
+footer{text-align:center;color:#62728d;font-size:11px;padding:20px}
+</style>
+</head>
+<body>
+<header>
+ <div class="logo">NX <span>ROYALE</span></div>
+ <div class="sub">CLASH ROYALE COMPANION</div>
+</header>
+<main>
+<section class="panel">
+ <div class="heading">MATCH OVERVIEW</div>
+ <div class="row">
+  <div class="stat"><strong id="timer">00:00</strong><small>Match timer</small></div>
+  <div class="stat"><strong id="elixir">5.0</strong><small>Estimated enemy elixir</small></div>
+ </div>
+ <div class="bar"><div class="fill" id="meter"></div></div>
+ <div class="actions">
+  <button class="primary" onclick="startMatch()">START MATCH</button>
+  <button onclick="resetMatch()">RESET</button>
+ </div>
+ <p class="muted">Elixir is a manual estimate. Adjust it as you observe enemy spending.</p>
+</section>
+
+<section class="panel">
+ <div class="heading">ENEMY ELIXIR ESTIMATOR</div>
+ <div class="row">
+  <button onclick="changeElixir(-1)">− 1</button>
+  <button onclick="changeElixir(-.5)">− 0.5</button>
+  <button onclick="changeElixir(.5)">+ 0.5</button>
+  <button onclick="changeElixir(1)">+ 1</button>
+ </div>
+</section>
+
+<section class="panel">
+ <div class="heading">OPPONENT DECK TRACKER</div>
+ <p class="muted">Tap a card to add it to the opponent's revealed deck.</p>
+ <div class="grid" id="deck"></div>
+ <div class="actions">
+  <button onclick="undoCard()">UNDO LAST</button>
+  <button class="danger" onclick="clearDeck()">CLEAR DECK</button>
+ </div>
+ <p class="muted" id="deckCount">0 / 8 cards identified</p>
+</section>
+
+<section class="panel">
+ <div class="heading">RECENTLY IDENTIFIED CARDS</div>
+ <div id="recent"><p class="muted">No cards identified yet.</p></div>
+</section>
+
+<section class="panel">
+ <div class="heading">MATCH NOTES</div>
+ <input id="note" placeholder="Example: Opponent used Fireball...">
+ <div class="actions">
+  <button class="primary" onclick="addNote()">SAVE NOTE</button>
+ </div>
+ <div id="notes"></div>
+</section>
+<footer>NX ROYALE • VERSION 1.0<br>Independent companion project</footer>
+</main>
+<script>
+const cards=[
+["Knight",3],["Archers",3],["Fireball",4],["Log",2],
+["Hog Rider",4],["Valkyrie",4],["Musketeer",4],["Mini P.E.K.K.A",4],
+["Giant",5],["Wizard",5],["Goblin Barrel",3],["Rocket",6],
+["Skeletons",1],["Ice Spirit",1],["Zap",2],["Tesla",4],
+["Mega Knight",7],["P.E.K.K.A",7],["Princess",3],["Miner",3],
+["Baby Dragon",4],["Balloon",5],["Witch",5],["Sparky",6],
+["Goblin Gang",3],["Tornado",3],["Poison",4],["Inferno Tower",5],
+["Royal Giant",6],["Electro Wizard",4],["Bandit",3],["Freeze",4]
+];
+let enemy=[],recent=[],elixir=5,time=0,running=false,interval=null,notes=[];
+function renderDeck(){
+ document.getElementById("deck").innerHTML=cards.map(([name,cost])=>
+ `<div class="card ${enemy.includes(name)?"selected":""}" onclick="addCard('${name}')">
+ <small>${cost} ELIXIR</small><b>${name}</b></div>`).join("");
+ document.getElementById("deckCount").textContent=enemy.length+" / 8 cards identified";
+ document.getElementById("recent").innerHTML=recent.length?recent.map(x=>`<div class="item"><span>${x}</span><span>IDENTIFIED</span></div>`).join(""):'<p class="muted">No cards identified yet.</p>';
+}
+function addCard(name){
+ if(enemy.includes(name)||enemy.length>=8)return;
+ enemy.push(name);recent.unshift(name);recent=recent.slice(0,8);renderDeck();save();
+}
+function undoCard(){let x=enemy.pop();if(x){recent=recent.filter(c=>c!==x);renderDeck();save();}}
+function clearDeck(){enemy=[];recent=[];renderDeck();save();}
+function updateElixir(){
+ elixir=Math.max(0,Math.min(10,elixir));
+ document.getElementById("elixir").textContent=elixir.toFixed(1);
+ document.getElementById("meter").style.width=(elixir*10)+"%";
+}
+function changeElixir(n){elixir+=n;updateElixir();save();}
+function startMatch(){
+ if(running)return;running=true;
+ interval=setInterval(()=>{
+ time++;let m=Math.floor(time/60),s=time%60;
+ document.getElementById("timer").textContent=String(m).padStart(2,"0")+":"+String(s).padStart(2,"0");
+ },1000);
+}
+function resetMatch(){
+ clearInterval(interval);running=false;time=0;elixir=5;
+ document.getElementById("timer").textContent="00:00";
+ updateElixir();clearDeck();save();
+}
+function addNote(){
+ let input=document.getElementById("note"),value=input.value.trim();
+ if(!value)return;notes.unshift(value);input.value="";
+ renderNotes();save();
+}
+function renderNotes(){
+ document.getElementById("notes").innerHTML=notes.map(n=>`<div class="item">${escapeHTML(n)}</div>`).join("");
+}
+function escapeHTML(s){return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function save(){
+ try{localStorage.setItem("nxroyale",JSON.stringify({enemy,recent,elixir,notes}));}catch(e){}
+}
+function load(){
+ try{
+ let d=JSON.parse(localStorage.getItem("nxroyale")||"{}");
+ enemy=d.enemy||[];recent=d.recent||[];elixir=d.elixir??5;notes=d.notes||[];
+ }catch(e){}
+ renderDeck();renderNotes();updateElixir();
+}
+load();
+</script>
+</body>
+</html>
